@@ -203,10 +203,15 @@ static void click(int accent)
     click_n = click_n + 1;
 }
 
+static volatile int inst_now = 1;   /* the instrument the audio plays now (0 synth, 1 drum), from post_fx */
+
 /* The drum's sound after its effect: shut, quickly but without a click, while the gate is shut, so a shortened hit
  * stops even when its sample is set to play once whatever the key does. Opens fast, so the next hit keeps its snap. */
 static void post_fx(int instrument, short *buf)
 {
+    if (instrument == 0 || instrument == 1)
+        inst_now = instrument;      /* the instrument playing: kept here, not asked of the core (hundekraft has no
+                                     * opus_instrument_now) */
     if (instrument != 1)
         return;
     const int st = state;
@@ -259,7 +264,7 @@ static unsigned char off_note[24];
 /* The OS's VoiceCtl asserts (a fatal stop) when a note's off comes while the other instrument is playing: a synth
  * note let go once the OP-1 is on the drum. So notes start and end only while their own instrument (the take in use)
  * is the one playing; the instrument keys are held back until meat has let its notes go (on_key, below). */
-static int notes_ok(void) { return opus_instrument_now() == cur; }
+static int notes_ok(void) { return inst_now == cur; }
 static void note_on(int note, int vel)
 {
     if (!notes_ok())
@@ -752,7 +757,7 @@ static void on_block(void)
             hold_sent = 1;
     }
     /* the OP-1 changed instrument: the other take, in time with the same clock */
-    const int inst = opus_instrument_now();
+    const int inst = inst_now;
     if ((inst == 0 || inst == 1) && inst != cur) {
         close_gates();
         release_all();              /* already let go (the key was held back); else too late: forgotten, not sent */
@@ -1062,7 +1067,7 @@ static int owner(void *p)
     if (p == &players[1])
         return 1;
     int m = opus_seq_mode();
-    return m < 0 ? opus_instrument_now() : m;
+    return m < 0 ? inst_now : m;
 }
 
 static int noop(void *p) { (void)p; return 0; }
@@ -1172,7 +1177,7 @@ static int on_key(int key, int pressed)
         struct opus_page pg;
         const int on = opus_page_now(&pg) && pg.kind == OPUS_PAGE_SEQ && pg.module == &seq;
         if (pressed && fw_shift_held() && (on || page_seen)) {
-            int m = on && (pg.where == 0 || pg.where == 1) ? pg.where : opus_instrument_now();
+            int m = on && (pg.where == 0 || pg.where == 1) ? pg.where : inst_now;
             if (m == 0 || m == 1)
                 want_seq[m] = key - 0x3B;
             taken |= bit;
@@ -1198,7 +1203,7 @@ static int on_key(int key, int pressed)
             hold_rel = 1;
             return 1;
         }
-        if (pressed && !hold_key && key - 0x02 != opus_instrument_now()) {
+        if (pressed && !hold_key && key - 0x02 != inst_now) {
             int sounding = 0;
             for (int k = 0; k < 24; k++)
                 if (off_left[k] || live_note[k])
@@ -1212,7 +1217,7 @@ static int on_key(int key, int pressed)
         }
         return 0;
     }
-    const int inst = opus_instrument_now();
+    const int inst = inst_now;
     if (key != 0x15 || !pressed || fw_shift_held() || inst < 0 || inst > 1 || !chosen_m[inst])
         return 0;
     /* From another screen the key only opens meat's page; on its page it turns meat off and on. */
@@ -1280,7 +1285,7 @@ static int page_key(struct opus_page *pg, int key, int pressed)
 
     if (key >= 0x3B && key <= 0x3E && fw_shift_held()) {   /* shift + a push, blue to orange: sequences 1 to 4 */
         if (pressed) {
-            const int m = pg && (pg->where == 0 || pg->where == 1) ? pg->where : opus_instrument_now();
+            const int m = pg && (pg->where == 0 || pg->where == 1) ? pg->where : inst_now;
             if (m == 0 || m == 1)
                 want_seq[m] = key - 0x3B;
             take_ver = take_ver + 1;
@@ -1290,7 +1295,7 @@ static int page_key(struct opus_page *pg, int key, int pressed)
     switch (key) {
     case 0x3C:                      /* green push: latch, on or off */
         if (pressed) {
-            const int m = pg && (pg->where == 0 || pg->where == 1) ? pg->where : opus_instrument_now();
+            const int m = pg && (pg->where == 0 || pg->where == 1) ? pg->where : inst_now;
             if (m == 0 || m == 1) {
                 latch[m] = !latch[m];
                 if (!latch[m] && m == cur && !trig_mask && by_keys && state == PLAY)
@@ -1972,6 +1977,7 @@ static void save_now(void)
 {
     if (opus_flash_headroom() < (int)(sizeof store) + 8192)
         return;                         /* no room to spare: the tape and sounds come first */
+    fw_yaffs_mkdir("/yaffs2/mod", 0);  /* its parent first: not there on every firmware (hundekraft) */
     fw_yaffs_mkdir(me->folder ? me->folder : "/yaffs2/mod/mainmeat.meat_sequencer", 0);
     const int fd = fw_yaffs_open(save_tmp, 2 | 0x40 | 0x200, 0x180);
     if (fd < 0)
