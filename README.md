@@ -1,5 +1,7 @@
 # Meat Sequencer: a drum and synth sequencer for the original OP-1 (Opus 2)
 
+> **Unofficial community project.** Meat Sequencer is made by Mainmeat for fun. It is not affiliated with, endorsed by or supported by Teenage Engineering. Use it at your own risk.
+
 Meat records what you play on the drum or the synth and shows it on a simple grid. Every hit lands on the nearest
 16th. Each part (a drum key, or a note on the synth) then gets its own swing, feel, note length, level or pitch,
 echoes, mute and loop length, so parts can run against each other (polymeter). Each instrument has four sequences
@@ -26,7 +28,7 @@ saved on the OP-1 and come back after a restart.
 | white | Feel of the part: uptight, on beat, lazy |
 | orange | On "all": the loop length (1-64 steps). With a part chosen: that part's own loop length |
 | blue press | Mutes the part |
-| green press | Latch: a key that starts the loop away from Meat's page (into the tape, say) leaves it playing when you let go of a key |
+| green press | Latch: a key that starts the loop away from Meat's page (into the tape, say) leaves it playing when you let go |
 | orange press | Resets every part's loop back to the whole loop, all in line |
 | shift + blue, green, white or orange press | Sequence 1, 2, 3 or 4; it comes in on the next 16th and keeps the beat |
 | shift + blue | Note length of the part |
@@ -52,6 +54,28 @@ again. A new part starts in the groove of the busiest one.
 
 `source/` holds Meat's code (`meat.c`, `meat_font.h`) and its manifest. It builds with the Opus 2 plugin kit:
 `python plugin_tool.py build plugins/<folder>`.
+
+## Disclaimer
+
+Meat Sequencer is an unofficial community project. It is not affiliated with, endorsed by, sponsored by or supported by Teenage Engineering. OP-1 is a trademark of Teenage Engineering AB, used here only to say which instrument Meat runs on.
+
+Meat runs as firmware code on your OP-1. Use it at your own risk. It is provided "as is", without warranty of any kind, express or implied, including fitness for a particular purpose. The author is not liable for any loss of data, damage to your OP-1, or any other harm arising from its use. Back up your OP-1 before installing any mod.
+
+## Licence and credits
+
+Meat Sequencer is © 2026 Mainmeat, released under the GNU General Public License v3.0 (see [LICENSE](LICENSE)).
+
+It is built with the [Opus 2 plugin kit](https://github.com/LizardMan245/opus) by LizardMan, which is licensed under GPL-3.0 with two additional terms (section 7), and they apply to Meat too:
+
+- A modified version must be marked as different from the original.
+- A modified version can't use the name "Meat Sequencer".
+
+Third-party parts:
+
+- **Opus 2 plugin kit headers** (LizardMan, GPL-3.0): used to build Meat; not included in this repository.
+- **Digit shapes in `meat_font.h`**: the outlines of the OP-1's own digits, %, + and −, taken from the stock font as provided in the Opus 2 plugin kit, and redrawn as strokes.
+
+Meat needs Opus 2, which you get separately from [the Opus site](https://opus-op1.pages.dev/). No Opus or Teenage Engineering firmware is included here.
 
 ## Version
 
