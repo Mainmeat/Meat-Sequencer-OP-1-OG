@@ -26,7 +26,7 @@ saved on the OP-1 and come back after a restart.
 | white | Feel of the part: uptight, on beat, lazy |
 | orange | On "all": the loop length (1-64 steps). With a part chosen: that part's own loop length |
 | blue press | Mutes the part |
-| green press | Latch: a key that starts the loop away from Meat's page (into the tape, say) leaves it playing when you let go |
+| green press | Latch: a key that starts the loop away from Meat's page (into the tape, say) leaves it playing when you let go of a key |
 | orange press | Resets every part's loop back to the whole loop, all in line |
 | shift + blue, green, white or orange press | Sequence 1, 2, 3 or 4; it comes in on the next 16th and keeps the beat |
 | shift + blue | Note length of the part |
