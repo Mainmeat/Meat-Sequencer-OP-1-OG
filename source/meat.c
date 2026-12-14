@@ -26,13 +26,16 @@
  *
  *   blue    the part: all, then each drum row in turn, a blue rectangle round it; green and white change only it.
  *   Every hit is quantised to the nearest sixteenth as it is recorded.
- *   green   swing: 50% straight .. 75%: the off sixteenths later. The same in all four sequences.
+ *   green   swing: 50% straight .. 75%: the off sixteenths later. The same in all four sequences. The word swing
+ *           leans right the more the part swings.
  *   white   feel: the part leans ahead (uptight, left) or lays back (lazy, right), every hit of it, up to a 32nd.
  *           Its place on the screen shows only the word: uptight, on beat or lazy.
  *   orange  bars: the loop's length, 1-4. Shorter hides the hits past its end (they come back if you lengthen it).
  *   shift + orange  the eraser: holding shift shows a cursor on the grid (only the chosen part's row when one is
- *                   chosen); turning moves it a sixteenth a quarter click (a beat a click) and
- *           deletes the chosen part's hits (all: every row's) in each sixteenth it rolls onto.
+ *                   chosen). On "all", turning moves it a beat a click and deletes every row's hits in each
+ *                   sixteenth it rolls onto. With a part chosen, it aims instead: a sixteenth a click, erasing nothing,
+ *                   its box staying shown after shift is let go; split then erases that part's one hit there (shift held or not).
+ *                   Blue back to "all" hides the box.
  *   orange (red)    on "all", the loop's bars (1-4). With a part chosen, that part's own loop instead (polymeter): a
  *                   sixteenth a quarter click, shown as its number of steps; all the way up, the whole loop. A
  *                   shortened part goes round its own loop against the rest, all lining up again from play.
@@ -75,7 +78,8 @@ static const int LEN_TK[9] = {TK(1) / 2, TK(1), TK(3), TK(6), 0, TK(24), TK(48),
  * another shortened one is still due to sound longer); any other hit, or a key played by hand, opens it again. */
 static volatile int gate_left = -1;
 /* The gate shuts the whole drum (the OS mixes its keys into one sound), so a shortened part must not shut it on another
- * part's hit still ringing: for a beat after any hit left to ring, a shortened one does not shut it. */
+ * part's hit just played: for a sixteenth after any hit left to ring, a shortened one does not shut it. After
+ * that a shortened hit shuts the whole drum when its length is up, a long tail (an 808's) cut with it. */
 static int ring_hold;
 static int gate_gain = 32767;       /* q15, the audio block's own */
 static const char *const LEN_WORD[9] = {"blip", "tiny", "snip", "short", "as played", "medium", "long", "longer",
@@ -159,6 +163,8 @@ static volatile int panic;
 
 /* the eraser: the key thread queues the sixteenths it rolls onto, the block handler deletes their hits */
 static volatile int cursor;         /* the eraser's sixteenth */
+static volatile int aim;            /* the eraser aimed at one part's cell: its box stays shown, white erases it */
+
 static unsigned char erase_q[64];
 static volatile unsigned e_head, e_tail;
 static unsigned trig_mask;          /* the keys holding the loop (block handler) */
@@ -659,7 +665,8 @@ static void play_window(int from, int to, int wrapped, int step, int drum)
     }
     if (ring) {
         gate_left = -1;
-        ring_hold = TK(TPB);        /* a beat: its ring is not cut by a shortened part's gate */
+        ring_hold = TK(24);         /* a sixteenth: its start is not cut by a shortened part's gate (a beat
+                                     * held shortening off nearly always: something hits every beat) */
     }
 }
 
@@ -1123,8 +1130,35 @@ static const struct opus_os_vfn vtable[8] = {
 /* meat's page was showing (drawn) when shift went down: shift's own menu covers it while it is held, so the page asked
  * then is not meat's, though the user is still on it. Set by the drawing, kept while shift is held. */
 static volatile int page_seen;
+/* Split erases the one cell the eraser is aimed at (the chosen part's hit there), shift held or not. */
+static void sel_check(void);
+static void erase_aimed(void)
+{
+    sel_check();
+    if (aim && sel >= 0 && e_head - e_tail < 64) {
+        const int c = cursor < 0 ? 0 : cursor > set_steps - 1 ? set_steps - 1 : cursor;
+        erase_q[e_head & 63u] = (unsigned char)c;
+        e_head = e_head + 1;
+    }
+}
+
 static int on_key(int key, int pressed)
 {
+    /* split on meat's page (shift held or not: the shift menu over it too): erases the note the box is on */
+    if (key == 0x0C) {
+        static int split_taken;
+        if (!pressed && split_taken) {
+            split_taken = 0;
+            return 1;
+        }
+        struct opus_page pg;
+        const int on = opus_page_now(&pg) && pg.kind == OPUS_PAGE_SEQ && pg.module == &seq;
+        if (pressed && (on || (fw_shift_held() && page_seen))) {
+            erase_aimed();
+            split_taken = 1;
+            return 1;
+        }
+    }
 
     /* Shift + a push on meat's page, blue to orange: sequences 1 to 4. Caught here, before the OS (on the synth its own
      * shift + pushes would take them first), and the page's own key handler is left the plain pushes. */
@@ -1238,6 +1272,8 @@ static void loop_move(int d)
     }
     set("steps", &set_steps, clamp(n, 1, MAXSTEPS));
 }
+
+static void sel_check(void);
 
 static int page_key(struct opus_page *pg, int key, int pressed)
 {
@@ -1365,6 +1401,7 @@ static void sel_check(void)
         if (hits[i].key == k)
             return;
     sel = -1;
+    aim = 0;                        /* erase mode ends with the part */
 }
 
 /* Shift + red on meat's page, read finely: a sixteenth every quarter click (a beat a click), so it moves fast but
@@ -1429,8 +1466,13 @@ static int page_turn(struct opus_page *pg, int encoder, int detents)
         take_ver = take_ver + 1;
         return 1;
     }
-    if (shifted) {                  /* the eraser: a beat a click */
-        erase_move(detents * 4);
+    if (shifted) {                  /* the eraser */
+        sel_check();
+        if (sel >= 0) {             /* a part chosen: aim, a sixteenth a click, erasing nothing; the white push erases */
+            cursor = clamp(clamp(cursor, 0, set_steps - 1) + detents, 0, set_steps - 1);
+            aim = 1;
+        } else
+            erase_move(detents * 4);   /* all: sweeps, a beat a click, every sixteenth it rolls onto */
         return 1;
     }
     switch (encoder) {
@@ -1443,6 +1485,8 @@ static int page_turn(struct opus_page *pg, int encoder, int detents)
             if (list[i] == sel)
                 at = i;
         sel = list[clamp(at + detents, 0, n - 1)];
+        if (sel < 0)
+            aim = 0;                /* back to "all": erase mode off */
         break;
     }
     case 1:                         /* green: the swing of the part (all: every part, by the same) */
@@ -1515,6 +1559,38 @@ static void glyphs(int xc, int y, int cap, const unsigned char *g, int n, int co
         x += cells[i] * 256;
     }
     opus_page_stroke(cap >= 20 ? 600 : 360, colour, 255, OPUS_CAP_ROUND, OPUS_JOIN_ROUND);
+}
+
+/* "swing" in the OP-1's own letters, leaning right as the part swings more: upright at 50% (straight), its top a whole
+ * letter height over at 75% (45 degrees). Sized from the OS's own text at size 11, so it matches the other encoders' words; xc its
+ * centre, y its top. */
+static void swing_word(int xc, int y, int swing, int colour)
+{
+    const int ink = 128 + 230 + 0 + 128 + 128 + 4 * 68;    /* S W I N G and the gaps between, in caps x 256 */
+    const int tw = opus_text_width(11, "swing");
+    const int cap = tw > 0 ? tw * 256 / ink : 7 * 256;      /* units x 256 */
+    const int lean = cap * clamp(swing - 50, 0, 25) / 25;    /* how far the top goes right: a whole cap at 75% */
+    int x = xc * 256 - ink * cap / 512 - lean / 2;           /* centred, the lean shared either side */
+    opus_page_path();
+    for (int i = 0; i < 5; i++) {
+        for (int j = SWING_START[i]; j < SWING_START[i + 1]; j++) {
+            const short *op = SWING_OPS[j];
+#define SX(vx, vy) (x + (((vx) * cap) >> 8) + lean * (256 - (vy)) / 256)
+#define SY(vy) (y * 256 + (((vy) * cap) >> 8))
+            if (op[0] == 0)
+                opus_page_move(SX(op[1], op[2]), SY(op[2]));
+            else if (op[0] == 1)
+                opus_page_line_to(SX(op[1], op[2]), SY(op[2]));
+            else if (op[0] == 2)
+                opus_page_curve_to(SX(op[1], op[2]), SY(op[2]), SX(op[3], op[4]), SY(op[4]), SX(op[5], op[6]), SY(op[6]));
+            else
+                opus_page_close();
+#undef SX
+#undef SY
+        }
+        x += (SWING_W[i] + 68) * cap / 256;
+    }
+    opus_page_stroke(384, colour, 255, OPUS_CAP_SQUARE, OPUS_JOIN_ROUND);
 }
 
 static int digits(unsigned char *g, int v)  /* v >= 0, up to 3 digits */
@@ -1668,7 +1744,7 @@ static void draw(unsigned short *buf)
 
     /* the eraser's cursor, while shift is held */
     const int sh = fw_shift_held();
-    if (sh) {
+    if (sh || (aim && sk >= 0)) {
         const int c = clamp(cursor, 0, steps > 0 ? steps - 1 : 0);
         const int x0 = XAT(TK(24) * c), x1 = XAT(TK(24) * (c + 1));
         int ey0 = gy0 - 3, ey1 = gyb + 3;           /* the whole grid, or only the chosen part's row */
@@ -1699,7 +1775,7 @@ static void draw(unsigned short *buf)
         opus_page_text_centre(me, 7, 46, 117, 11, OPUS_COLOR_E(0), "part");
     const int pk = sk >= 0 ? sk : first_key;
     if (!sh)
-        opus_page_text_centre(me, 8, 124, 117, 11, OPUS_COLOR_E(1), "swing");
+        swing_word(124, 117, part_swing[pk], OPUS_COLOR_E(1));   /* leans right the more it swings */
     else if (cur == 0) {    /* shift on the synth: the part's note as it plays now, a letter; up or down if moved */
         static const char *const NAMES[12] = {"c", "c#", "d", "d#", "e", "f", "f#", "g", "g#", "a", "a#", "b"};
         static char word[12];

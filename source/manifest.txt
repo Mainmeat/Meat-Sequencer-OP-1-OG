@@ -7,19 +7,19 @@ opmod     1
 id        mainmeat.meat_sequencer
 name      Meat Sequencer
 author    mainmeat
-version   0.3.0
+version   0.3.5
 core      2.31
 adds      drum and synth sequencer meat
 uses      rec modal "meat: count in and record"
 uses      play modal "meat: play the loop"
 uses      stop modal "stop, shift: clear"
 uses      orange_push modal "reset loops, shift: seq 4"
-uses      blue_push modal "mute, shift: sequence 1"
+uses      blue_push modal "mute; shift+push: seq 1-4"
 uses      green_push modal "latch, shift: sequence 2"
-uses      white_push modal "shift: sequence 3"
 uses      blue_turn modal "part, shift: note length"
 uses      green_turn modal "swing, shift: pitch, level"
 uses      white_turn modal "feel, shift: drrr"
 uses      orange_turn modal "steps, loop; shift: erase"
+uses      split modal "erase the note in the box"
 uses      seq noshift "meat off and on"
 setting   steps 1 64 32 "steps"
