@@ -7,7 +7,7 @@ opmod     1
 id        mainmeat.meat_sequencer
 name      Meat Sequencer
 author    mainmeat
-version   0.3.5
+version   1.0.0
 core      2.31
 adds      drum and synth sequencer meat
 uses      rec modal "meat: count in and record"

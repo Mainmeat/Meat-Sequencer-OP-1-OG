@@ -83,4 +83,4 @@ Meat needs Opus 2, which you get separately from [the Opus site](https://opus-op
 
 ## Version
 
-0.3.5, used on an original OP-1 running Opus 2.
+1.0.0, the first public release, used on an original OP-1 running Opus 2.
